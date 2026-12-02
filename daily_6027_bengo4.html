@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>6027 弁護士ドットコム 日足</title>
+<!-- 日足プロット図 v1 テンプレート（tools/build_daily_plots.py がタイトルとデータを差し込む。v1.3 2026-12-02: この注記から差し込みの目印を外した〔目印が注記にもあり、データが注記の中にも二重に入ってファイルが倍の大きさになっていた。表示は変わらない〕／v1.2 2026-11-19: 取引日のクリックは 5分足プロット図を直接開く〔v1.1 の内訳の固定表示は不採用・遼さん決定〕／v1.0 2026-11-14） -->
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;background:#000;color:#e6edf3;padding:16px 20px;line-height:1.5}
+.wrap{max-width:1560px;margin:0 auto}
+.top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font-size:20px;font-weight:600}
+a{color:#58a6ff;text-decoration:none} a:hover{text-decoration:underline}
+.sub{font-size:13px;color:#8b949e;margin:2px 0 10px}
+.split{display:inline-block;background:#3a2a12;border:1px solid #ffa657;color:#ffd9a8;border-radius:6px;padding:3px 10px;font-size:12px;margin:0 0 10px}
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.card{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 14px}
+.card-label{font-size:11px;color:#8b949e}
+.card-value{font-size:18px;font-weight:600}
+.card-sub{font-size:11px;color:#8b949e}
+.win{color:#3fb950}.lose{color:#f85149}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:6px;font-size:12px;color:#9ba3ae;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.cv-wrap{position:relative;width:100%}
+canvas{display:block;width:100%}
+#tip{position:absolute;display:none;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:9px 12px;font-size:12px;color:#e6edf3;pointer-events:none;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,.6);max-width:580px}
+.info .dt{font-weight:600;font-size:13px;margin-bottom:2px}
+.info table{border-collapse:collapse}
+.info td{padding:1px 0;vertical-align:top}
+.info td.k{color:#8b949e;padding-right:10px;white-space:nowrap}
+.info hr{border:0;border-top:1px solid #30363d;margin:6px 0}
+.info .nt{color:#ffd9a8;margin-top:4px}
+.info .lk{color:#58a6ff;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1 id="h1"></h1><a href="daily_index.html">← 一覧へ</a><span id="sib"></span></div>
+<div class="sub" id="sub"></div>
+<div id="splitnote"></div>
+<div class="cards" id="cards"></div>
+<div class="legend">
+  <span><span style="width:9px;height:9px;border:1.5px solid #ff5555;display:inline-block"></span>陽線</span>
+  <span><span style="width:9px;height:9px;background:#5dade2;display:inline-block"></span>陰線</span>
+  <span><span style="width:16px;height:2px;background:#c9d1d9;display:inline-block"></span>MA5</span>
+  <span><span style="width:16px;height:2px;background:#e3b341;display:inline-block"></span>MA25</span>
+  <span><span style="width:16px;height:2px;background:#a371f7;display:inline-block"></span>MA75</span>
+  <span><span style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:10px solid #3fb950;display:inline-block"></span><span style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:10px solid #f85149;display:inline-block"></span>SHORT の日（足の上・緑＝勝ち／赤＝負け）</span>
+  <span><span style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid #3fb950;display:inline-block"></span><span style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid #f85149;display:inline-block"></span>LONG の日（足の下）</span>
+  <span><span style="width:10px;height:10px;border:1.5px dashed #ffa657;display:inline-block"></span>損益の立たない取引日（持越新規など）</span>
+</div>
+<div class="cv-wrap"><canvas id="cc"></canvas><div id="tip" class="info"></div></div>
+<div class="help">取引した日にカーソルを合わせると内訳、クリックでその日の 5分足プロット図（新しいタブ）。ホイール＝拡大・縮小／ドラッグ＝左右へ移動／ダブルクリック＝全体表示。損益ラベルは重なる場合に金額の大きい日を優先（拡大すると全部出ます）。</div>
+</div>
+<script>
+const D={"meta":{"code":"6027","name":"弁護士ドットコム","name_en":"bengo4","kind":"plain","ex":null,"ratio":null,"pstart":"2026-04-20","pend":"2026-10-30","first":"2026-08-20","last":"2026-08-28","ndays":3,"total":-96570,"win":0,"lose":3,"nopnl":0,"best":-12270,"worst":-48500,"factor":1.0,"before":80,"after":20,"take":"2026-04-20_to_2026-10-30_dl20261111","sibling":null},"bars":[{"d":"2026-04-22","o":2595.0,"h":2630.0,"l":2580.0,"c":2593.0,"v":60300,"m5":2595.0,"m25":2762.8,"m75":2790.35},{"d":"2026-04-23","o":2611.0,"h":2617.0,"l":2560.0,"c":2579.0,"v":51900,"m5":2583.8,"m25":2751.96,"m75":2782.73},{"d":"2026-04-24","o":2541.0,"h":2552.0,"l":2500.0,"c":2525.0,"v":87600,"m5":2572.2,"m25":2738.96,"m75":2775.0},{"d":"2026-04-27","o":2493.0,"h":2494.0,"l":2410.0,"c":2446.0,"v":142000,"m5":2545.4,"m25":2726.28,"m75":2765.35},{"d":"2026-04-28","o":2420.0,"h":2499.0,"l":2412.0,"c":2487.0,"v":258800,"m5":2526.0,"m25":2713.16,"m75":2755.31},{"d":"2026-04-30","o":2500.0,"h":2500.0,"l":2461.0,"c":2463.0,"v":45300,"m5":2500.0,"m25":2696.88,"m75":2744.08},{"d":"2026-05-01","o":2494.0,"h":2528.0,"l":2470.0,"c":2520.0,"v":51000,"m5":2488.2,"m25":2681.72,"m75":2734.08},{"d":"2026-05-07","o":2550.0,"h":2677.0,"l":2550.0,"c":2676.0,"v":105900,"m5":2518.4,"m25":2673.0,"m75":2726.49},{"d":"2026-05-08","o":2676.0,"h":2758.0,"l":2646.0,"c":2720.0,"v":88300,"m5":2573.2,"m25":2669.52,"m75":2719.03},{"d":"2026-05-11","o":2762.0,"h":2788.0,"l":2731.0,"c":2735.0,"v":77300,"m5":2622.8,"m25":2666.32,"m75":2710.16},{"d":"2026-05-12","o":2726.0,"h":2726.0,"l":2657.0,"c":2671.0,"v":49300,"m5":2664.4,"m25":2657.4,"m75":2700.71},{"d":"2026-05-13","o":2643.0,"h":2750.0,"l":2643.0,"c":2738.0,"v":113900,"m5":2708.0,"m25":2652.28,"m75":2692.21},{"d":"2026-05-14","o":2700.0,"h":2777.0,"l":2598.0,"c":2751.0,"v":202000,"m5":2723.0,"m25":2648.92,"m75":2685.96},{"d":"2026-05-15","o":2745.0,"h":2745.0,"l":2623.0,"c":2710.0,"v":147300,"m5":2721.0,"m25":2642.76,"m75":2681.23},{"d":"2026-05-18","o":2715.0,"h":2798.0,"l":2667.0,"c":2769.0,"v":160200,"m5":2727.8,"m25":2637.72,"m75":2678.15},{"d":"2026-05-19","o":2769.0,"h":2836.0,"l":2733.0,"c":2766.0,"v":101500,"m5":2746.8,"m25":2630.8,"m75":2674.49},{"d":"2026-05-20","o":2766.0,"h":2766.0,"l":2562.0,"c":2575.0,"v":119700,"m5":2714.2,"m25":2621.92,"m75":2668.95},{"d":"2026-05-21","o":2580.0,"h":2615.0,"l":2554.0,"c":2566.0,"v":42600,"m5":2677.2,"m25":2621.96,"m75":2662.69},{"d":"2026-05-22","o":2555.0,"h":2590.0,"l":2539.0,"c":2548.0,"v":68500,"m5":2644.8,"m25":2621.28,"m75":2657.48},{"d":"2026-05-25","o":2550.0,"h":2578.0,"l":2486.0,"c":2566.0,"v":84400,"m5":2604.2,"m25":2620.8,"m75":2651.56},{"d":"2026-05-26","o":2549.0,"h":2575.0,"l":2475.0,"c":2497.0,"v":100700,"m5":2550.4,"m25":2611.32,"m75":2646.16},{"d":"2026-05-27","o":2497.0,"h":2501.0,"l":2430.0,"c":2462.0,"v":101400,"m5":2527.8,"m25":2604.4,"m75":2640.65},{"d":"2026-05-28","o":2460.0,"h":2461.0,"l":2394.0,"c":2436.0,"v":98800,"m5":2501.8,"m25":2598.52,"m75":2634.6},{"d":"2026-05-29","o":2436.0,"h":2460.0,"l":2406.0,"c":2406.0,"v":67700,"m5":2473.4,"m25":2591.56,"m75":2632.76},{"d":"2026-06-01","o":2506.0,"h":2550.0,"l":2374.0,"c":2384.0,"v":112500,"m5":2437.0,"m25":2583.56,"m75":2630.88},{"d":"2026-06-02","o":2352.0,"h":2384.0,"l":2305.0,"c":2309.0,"v":119200,"m5":2399.4,"m25":2572.2,"m75":2628.33},{"d":"2026-06-03","o":2285.0,"h":2295.0,"l":2235.0,"c":2275.0,"v":114200,"m5":2362.0,"m25":2560.04,"m75":2625.08},{"d":"2026-06-04","o":2250.0,"h":2262.0,"l":2212.0,"c":2226.0,"v":106700,"m5":2320.0,"m25":2548.08,"m75":2620.16},{"d":"2026-06-05","o":2276.0,"h":2307.0,"l":2249.0,"c":2289.0,"v":80900,"m5":2296.6,"m25":2541.8,"m75":2615.01},{"d":"2026-06-08","o":2224.0,"h":2258.0,"l":2200.0,"c":2210.0,"v":104500,"m5":2261.8,"m25":2530.72,"m75":2612.01},{"d":"2026-06-09","o":2217.0,"h":2218.0,"l":2173.0,"c":2190.0,"v":94500,"m5":2238.0,"m25":2519.8,"m75":2608.91},{"d":"2026-06-10","o":2190.0,"h":2192.0,"l":2143.0,"c":2171.0,"v":89100,"m5":2217.2,"m25":2505.84,"m75":2606.51},{"d":"2026-06-11","o":2145.0,"h":2154.0,"l":2104.0,"c":2109.0,"v":99100,"m5":2193.8,"m25":2483.16,"m75":2604.16},{"d":"2026-06-12","o":2192.0,"h":2192.0,"l":2105.0,"c":2106.0,"v":115300,"m5":2157.2,"m25":2458.6,"m75":2601.41},{"d":"2026-06-15","o":2139.0,"h":2157.0,"l":2080.0,"c":2081.0,"v":164500,"m5":2131.4,"m25":2432.44,"m75":2598.4},{"d":"2026-06-16","o":2083.0,"h":2130.0,"l":2083.0,"c":2105.0,"v":91300,"m5":2114.4,"m25":2409.8,"m75":2595.97},{"d":"2026-06-17","o":2110.0,"h":2174.0,"l":2097.0,"c":2134.0,"v":110400,"m5":2107.0,"m25":2385.64,"m75":2593.69},{"d":"2026-06-18","o":2125.0,"h":2149.0,"l":2120.0,"c":2130.0,"v":80500,"m5":2111.2,"m25":2360.8,"m75":2588.09},{"d":"2026-06-19","o":2130.0,"h":2236.0,"l":2115.0,"c":2236.0,"v":104700,"m5":2137.2,"m25":2341.84,"m75":2585.39},{"d":"2026-06-22","o":2200.0,"h":2232.0,"l":2180.0,"c":2196.0,"v":86400,"m5":2160.2,"m25":2318.92,"m75":2582.08},{"d":"2026-06-23","o":2220.0,"h":2220.0,"l":2086.0,"c":2087.0,"v":138100,"m5":2156.6,"m25":2291.76,"m75":2577.17},{"d":"2026-06-24","o":2090.0,"h":2104.0,"l":2062.0,"c":2065.0,"v":82300,"m5":2142.8,"m25":2271.36,"m75":2572.56},{"d":"2026-06-25","o":2094.0,"h":2098.0,"l":1998.0,"c":2009.0,"v":208300,"m5":2118.6,"m25":2249.08,"m75":2564.99},{"d":"2026-06-26","o":2002.0,"h":2053.0,"l":2000.0,"c":2050.0,"v":78000,"m5":2081.4,"m25":2229.16,"m75":2554.97},{"d":"2026-06-29","o":2059.0,"h":2265.0,"l":2057.0,"c":2265.0,"v":165100,"m5":2095.2,"m25":2217.12,"m75":2547.72},{"d":"2026-06-30","o":2230.0,"h":2267.0,"l":2205.0,"c":2264.0,"v":68400,"m5":2130.6,"m25":2207.8,"m75":2540.08},{"d":"2026-07-01","o":2314.0,"h":2410.0,"l":2293.0,"c":2403.0,"v":168800,"m5":2198.2,"m25":2205.44,"m75":2534.32},{"d":"2026-07-02","o":2400.0,"h":2498.0,"l":2362.0,"c":2451.0,"v":162300,"m5":2286.6,"m25":2206.04,"m75":2530.12},{"d":"2026-07-03","o":2482.0,"h":2482.0,"l":2370.0,"c":2390.0,"v":77700,"m5":2354.6,"m25":2205.4,"m75":2525.12},{"d":"2026-07-06","o":2394.0,"h":2425.0,"l":2370.0,"c":2409.0,"v":44200,"m5":2383.4,"m25":2206.4,"m75":2520.08},{"d":"2026-07-07","o":2409.0,"h":2457.0,"l":2406.0,"c":2411.0,"v":38100,"m5":2412.8,"m25":2210.48,"m75":2515.16},{"d":"2026-07-08","o":2430.0,"h":2450.0,"l":2411.0,"c":2433.0,"v":42000,"m5":2418.8,"m25":2216.8,"m75":2509.6},{"d":"2026-07-09","o":2380.0,"h":2408.0,"l":2340.0,"c":2340.0,"v":62500,"m5":2396.6,"m25":2221.36,"m75":2502.8},{"d":"2026-07-10","o":2390.0,"h":2435.0,"l":2372.0,"c":2374.0,"v":64500,"m5":2393.4,"m25":2224.76,"m75":2497.61},{"d":"2026-07-13","o":2424.0,"h":2424.0,"l":2351.0,"c":2358.0,"v":28500,"m5":2383.2,"m25":2230.68,"m75":2491.52},{"d":"2026-07-14","o":2361.0,"h":2420.0,"l":2350.0,"c":2410.0,"v":88100,"m5":2383.0,"m25":2239.48,"m75":2485.39},{"d":"2026-07-15","o":2366.0,"h":2423.0,"l":2360.0,"c":2391.0,"v":21400,"m5":2374.6,"m25":2248.28,"m75":2478.61},{"d":"2026-07-16","o":2391.0,"h":2427.0,"l":2381.0,"c":2388.0,"v":39600,"m5":2384.2,"m25":2259.44,"m75":2471.87},{"d":"2026-07-17","o":2360.0,"h":2404.0,"l":2356.0,"c":2390.0,"v":118800,"m5":2387.4,"m25":2270.8,"m75":2466.31},{"d":"2026-07-21","o":2393.0,"h":2406.0,"l":2307.0,"c":2313.0,"v":59100,"m5":2378.4,"m25":2280.08,"m75":2459.61},{"d":"2026-07-22","o":2313.0,"h":2345.0,"l":2286.0,"c":2287.0,"v":47900,"m5":2353.8,"m25":2287.36,"m75":2451.52},{"d":"2026-07-23","o":2285.0,"h":2286.0,"l":2203.0,"c":2233.0,"v":81600,"m5":2322.2,"m25":2291.32,"m75":2443.08},{"d":"2026-07-24","o":2220.0,"h":2220.0,"l":2169.0,"c":2199.0,"v":69400,"m5":2284.4,"m25":2294.08,"m75":2434.6},{"d":"2026-07-27","o":2217.0,"h":2328.0,"l":2204.0,"c":2316.0,"v":92800,"m5":2269.6,"m25":2297.28,"m75":2427.29},{"d":"2026-07-28","o":2349.0,"h":2353.0,"l":2268.0,"c":2281.0,"v":82100,"m5":2263.2,"m25":2300.68,"m75":2419.11},{"d":"2026-07-29","o":2295.0,"h":2300.0,"l":2211.0,"c":2267.0,"v":120500,"m5":2259.2,"m25":2307.88,"m75":2410.15},{"d":"2026-07-30","o":2267.0,"h":2358.0,"l":2253.0,"c":2327.0,"v":75500,"m5":2278.0,"m25":2318.36,"m75":2403.88},{"d":"2026-07-31","o":2291.0,"h":2357.0,"l":2291.0,"c":2312.0,"v":39200,"m5":2300.6,"m25":2330.48,"m75":2400.51},{"d":"2026-08-03","o":2362.0,"h":2362.0,"l":2277.0,"c":2277.0,"v":48900,"m5":2292.8,"m25":2339.56,"m75":2396.67},{"d":"2026-08-04","o":2271.0,"h":2320.0,"l":2255.0,"c":2290.0,"v":51100,"m5":2294.6,"m25":2340.56,"m75":2392.83},{"d":"2026-08-05","o":2318.0,"h":2391.0,"l":2305.0,"c":2390.0,"v":49800,"m5":2319.2,"m25":2345.6,"m75":2388.24},{"d":"2026-08-06","o":2340.0,"h":2413.0,"l":2340.0,"c":2358.0,"v":60500,"m5":2325.4,"m25":2343.8,"m75":2384.55},{"d":"2026-08-07","o":2408.0,"h":2435.0,"l":2362.0,"c":2388.0,"v":61800,"m5":2340.6,"m25":2341.28,"m75":2381.95},{"d":"2026-08-10","o":2430.0,"h":2495.0,"l":2389.0,"c":2426.0,"v":140900,"m5":2370.4,"m25":2342.72,"m75":2379.89},{"d":"2026-08-12","o":2500.0,"h":2650.0,"l":2474.0,"c":2650.0,"v":379600,"m5":2442.4,"m25":2352.36,"m75":2380.77},{"d":"2026-08-13","o":2795.0,"h":3150.0,"l":2757.0,"c":3150.0,"v":948000,"m5":2594.4,"m25":2381.92,"m75":2388.2},{"d":"2026-08-14","o":3500.0,"h":3835.0,"l":3370.0,"c":3750.0,"v":1095200,"m5":2872.8,"m25":2434.6,"m75":2403.81},{"d":"2026-08-17","o":3540.0,"h":3580.0,"l":3340.0,"c":3360.0,"v":328500,"m5":3067.2,"m25":2475.4,"m75":2414.95},{"d":"2026-08-18","o":3500.0,"h":4000.0,"l":3455.0,"c":3740.0,"v":586500,"m5":3330.0,"m25":2530.04,"m75":2432.2},{"d":"2026-08-19","o":4090.0,"h":4440.0,"l":3950.0,"c":4420.0,"v":1343700,"m5":3684.0,"m25":2612.52,"m75":2457.97},{"d":"2026-08-20","o":4400.0,"h":4535.0,"l":4155.0,"c":4320.0,"v":605900,"m5":3918.0,"m25":2688.92,"m75":2482.73},{"d":"2026-08-21","o":4340.0,"h":4560.0,"l":4190.0,"c":4475.0,"v":437300,"m5":4063.0,"m25":2772.28,"m75":2508.8},{"d":"2026-08-24","o":4495.0,"h":4750.0,"l":4450.0,"c":4735.0,"v":626700,"m5":4338.0,"m25":2866.16,"m75":2536.25},{"d":"2026-08-25","o":4700.0,"h":4700.0,"l":4250.0,"c":4345.0,"v":417000,"m5":4459.0,"m25":2944.36,"m75":2557.92},{"d":"2026-08-26","o":4765.0,"h":5050.0,"l":4735.0,"c":5050.0,"v":763500,"m5":4585.0,"m25":3053.84,"m75":2588.79},{"d":"2026-08-27","o":5250.0,"h":5380.0,"l":4830.0,"c":5140.0,"v":631200,"m5":4749.0,"m25":3167.96,"m75":2621.71},{"d":"2026-08-28","o":5080.0,"h":5500.0,"l":4990.0,"c":5110.0,"v":553000,"m5":4876.0,"m25":3283.04,"m75":2653.33},{"d":"2026-08-31","o":4780.0,"h":5530.0,"l":4760.0,"c":5360.0,"v":640600,"m5":5001.0,"m25":3409.48,"m75":2688.12},{"d":"2026-09-01","o":5310.0,"h":5780.0,"l":5260.0,"c":5270.0,"v":512600,"m5":5186.0,"m25":3527.64,"m75":2722.25},{"d":"2026-09-02","o":5240.0,"h":5270.0,"l":4865.0,"c":5090.0,"v":465700,"m5":5194.0,"m25":3640.0,"m75":2753.2},{"d":"2026-09-03","o":4990.0,"h":5080.0,"l":4800.0,"c":4900.0,"v":432900,"m5":5146.0,"m25":3745.32,"m75":2781.65},{"d":"2026-09-04","o":4970.0,"h":5160.0,"l":4760.0,"c":5120.0,"v":350800,"m5":5148.0,"m25":3857.04,"m75":2815.59},{"d":"2026-09-07","o":4935.0,"h":5200.0,"l":4900.0,"c":5030.0,"v":244100,"m5":5082.0,"m25":3965.76,"m75":2848.44},{"d":"2026-09-08","o":5000.0,"h":5090.0,"l":4860.0,"c":4955.0,"v":236700,"m5":5019.0,"m25":4072.88,"m75":2880.53},{"d":"2026-09-09","o":5010.0,"h":5430.0,"l":4900.0,"c":5290.0,"v":383100,"m5":5059.0,"m25":4192.88,"m75":2916.85},{"d":"2026-09-10","o":5340.0,"h":5500.0,"l":5210.0,"c":5350.0,"v":239900,"m5":5149.0,"m25":4311.28,"m75":2954.89},{"d":"2026-09-11","o":5450.0,"h":5870.0,"l":5420.0,"c":5530.0,"v":559400,"m5":5231.0,"m25":4438.16,"m75":2995.8},{"d":"2026-09-14","o":5450.0,"h":5910.0,"l":5380.0,"c":5840.0,"v":366900,"m5":5393.0,"m25":4576.24,"m75":3041.19},{"d":"2026-09-15","o":5940.0,"h":6070.0,"l":5600.0,"c":5640.0,"v":288100,"m5":5530.0,"m25":4704.8,"m75":3084.31},{"d":"2026-09-16","o":5550.0,"h":5660.0,"l":5240.0,"c":5620.0,"v":147800,"m5":5596.0,"m25":4823.6,"m75":3127.45},{"d":"2026-09-17","o":5640.0,"h":5770.0,"l":5470.0,"c":5550.0,"v":116300,"m5":5636.0,"m25":4919.6,"m75":3170.67},{"d":"2026-09-18","o":5540.0,"h":5710.0,"l":5390.0,"c":5650.0,"v":154600,"m5":5660.0,"m25":4995.6,"m75":3215.67},{"d":"2026-09-24","o":5550.0,"h":5650.0,"l":5300.0,"c":5300.0,"v":170100,"m5":5552.0,"m25":5073.2,"m75":3256.65},{"d":"2026-09-25","o":5250.0,"h":5310.0,"l":5100.0,"c":5110.0,"v":281000,"m5":5446.0,"m25":5128.0,"m75":3294.27},{"d":"2026-09-28","o":4990.0,"h":5070.0,"l":4885.0,"c":4985.0,"v":256600,"m5":5319.0,"m25":5150.6,"m75":3331.27},{"d":"2026-09-29","o":4915.0,"h":5150.0,"l":4860.0,"c":5050.0,"v":260700,"m5":5219.0,"m25":5179.8,"m75":3369.4},{"d":"2026-09-30","o":4950.0,"h":5210.0,"l":4915.0,"c":5210.0,"v":163900,"m5":5131.0,"m25":5209.2,"m75":3409.92}],"trades":[{"d":"2026-08-20","pnl":-12270,"oq":200,"cq":200,"gw":false,"gb":false,"mp":{"S":{"q":200,"amt":852000}},"sides":[{"s":"S","pnl":-12270}],"fe":"09:01","ein":1,"eout":1,"hold":"20分","mae":{"v":-19000,"t":"日計り信用 SHORT・09:01 建 → 09:21 決済・到達 09:03・200株"},"mfe":{"v":9000,"t":"日計り信用 SHORT・09:01 建 → 09:21 決済・到達 09:05・200株"},"notes":[],"fn":"20260820_6027_bengo4_5min.html","ll":"../../20260820/charts/20260820_6027_bengo4_5min.html"},{"d":"2026-08-27","pnl":-35800,"oq":800,"cq":800,"gw":false,"gb":false,"mp":{"S":{"q":800,"amt":4043100}},"sides":[{"s":"S","pnl":-35800}],"fe":"09:10","ein":1,"eout":1,"hold":"1時間46分","mae":{"v":-173700,"t":"日計り信用 SHORT・09:10 建 → 10:56 決済・到達 10:21・600株"},"mfe":{"v":11300,"t":"日計り信用 SHORT・09:10 建 → 10:56 決済・到達 09:14・400株"},"notes":[],"fn":"20260827_6027_bengo4_5min.html","ll":"../../20260827/charts/20260827_6027_bengo4_5min.html"},{"d":"2026-08-28","pnl":-48500,"oq":400,"cq":400,"gw":false,"gb":false,"mp":{"S":{"q":300,"amt":1562300}},"sides":[{"s":"S","pnl":-48500}],"fe":"09:00","ein":2,"eout":2,"hold":"34分","mae":{"v":-87700,"t":"日計り信用 SHORT・09:00 建 → 09:34 決済・到達 09:29・300株"},"mfe":{"v":13500,"t":"日計り信用 SHORT・10:00 建 → 10:22 決済・到達 10:22・100株"},"notes":[],"fn":"20260828_6027_bengo4_5min.html","ll":"../../20260828/charts/20260828_6027_bengo4_5min.html"}]};
+const M=D.meta,bars=D.bars,N=bars.length;
+const C={bullBrd:'#ff5555',bear:'#5dade2',axis:'#30363d',text:'#9ba3ae',grid:'rgba(255,255,255,0.07)',win:'#3fb950',lose:'#f85149',flat:'#8b949e',carry:'#ffa657',ma5:'#c9d1d9',ma25:'#e3b341',ma75:'#a371f7'};
+const fmt=x=>x==null?'—':Number(x).toLocaleString('ja-JP',{maximumFractionDigits:2});
+const sg=x=>x==null?'—':(x>0?'+':x<0?'−':'±')+Math.abs(x).toLocaleString('ja-JP');
+const cls=x=>x>0?'win':x<0?'lose':'';
+const WD='日月火水木金土';
+const wd=d=>WD[new Date(d+'T00:00:00').getDay()];
+const md=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8,10));
+const idx={};bars.forEach((b,i)=>idx[b.d]=i);
+const tr={};D.trades.forEach(t=>{tr[idx[t.d]]=t;});
+let pe=-1;for(let i=0;i<N;i++){if(bars[i].d<=M.pend)pe=i;}
+// ---- 見出し ----
+document.getElementById('h1').textContent=M.code+'　'+M.name+'　日足'+(M.kind==='presplit'?'（分割前の価格）':M.kind==='postsplit'?'（分割後）':'');
+document.getElementById('sub').textContent='日足プロット図 v1 ・ 対象期間 '+M.pstart+' 〜 '+M.pend+' ・ この図の取引日 '+M.first+' 〜 '+M.last+' ・ 表示 '+bars[0].d+' 〜 '+bars[N-1].d+'（最初の取引日の '+M.before+' 営業日前 〜 最後の取引日の '+M.after+' 営業日後）';
+if(M.sibling){document.getElementById('sib').innerHTML='<a href="'+M.sibling.file+'">'+M.sibling.label+'へ →</a>';}
+if(M.kind==='presplit'){document.getElementById('splitnote').innerHTML='<div class="split">株式分割 1→'+M.ratio+'（権利落ち日 '+M.ex+'）より前の取引の図。全部の足を当時の価格へ戻して表示（×'+M.factor+'）。権利落ち日の前営業日で終わります</div>';}
+if(M.kind==='postsplit'){document.getElementById('splitnote').innerHTML='<div class="split">株式分割 1→'+M.ratio+'（権利落ち日 '+M.ex+'）以降の取引の図。権利落ち日より前の足は分割調整済みのまま（分割後に見ていたチャートと同じ）</div>';}
+(function(){const c=document.getElementById('cards');const card=(l,v,s,k)=>'<div class="card"><div class="card-label">'+l+'</div><div class="card-value '+(k||'')+'">'+v+'</div><div class="card-sub">'+(s||'&nbsp;')+'</div></div>';
+const bd=D.trades.filter(t=>t.pnl!=null&&t.pnl===M.best)[0],wdt=D.trades.filter(t=>t.pnl!=null&&t.pnl===M.worst)[0];
+c.innerHTML=card('期間内の損益合計（この図）',sg(M.total)+'円','',cls(M.total))+card('取引日数',M.ndays+'日','損益の立たない日 '+M.nopnl+'日')+card('勝ち日 / 負け日',M.win+' / '+M.lose,(M.win+M.lose)?'勝率 '+(M.win/(M.win+M.lose)*100).toFixed(0)+'%（日単位）':'')+card('最大の利益日',M.best!=null&&M.best>0?sg(M.best)+'円':'—',bd&&M.best>0?bd.d:'',M.best>0?'win':'')+card('最大の損失日',M.worst!=null&&M.worst<0?sg(M.worst)+'円':'—',wdt&&M.worst<0?wdt.d:'',M.worst<0?'lose':'');})();
+// ---- 図 ----
+const cv=document.getElementById('cc'),tip=document.getElementById('tip'),ctx=cv.getContext('2d');
+const H=790,PAD={l:76,r:14,t:10,b:24};
+let W=0,v0=0,v1=N,hov=-1,L={};
+function layout(){
+  const dpr=window.devicePixelRatio||1;W=cv.parentElement.clientWidth;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
+  const U=H-PAD.t-PAD.b,gap=10;const ph=Math.round(U*0.52),vh=Math.round(U*0.10),qh=U-ph-vh-gap*2;
+  L={cw:W-PAD.l-PAD.r,pt:PAD.t,ph:ph,vt:PAD.t+ph+gap,vh:vh,qt:PAD.t+ph+gap+vh+gap,qh:qh};
+}
+const slot=()=>L.cw/(v1-v0);
+const X=i=>PAD.l+(i-v0+0.5)*slot();
+function nice(lo,hi,n){const r=(hi-lo)||1,s0=r/n,p=Math.pow(10,Math.floor(Math.log10(s0)));const f=s0/p;const s=(f<1.5?1:f<3?2:f<7?5:10)*p;const out=[];for(let v=Math.ceil(lo/s)*s;v<=hi+1e-9;v+=s)out.push(v);return out;}
+function tri(x,y,s,up,fill,stroke,dash){ctx.beginPath();if(up){ctx.moveTo(x,y);ctx.lineTo(x-s,y+s*1.5);ctx.lineTo(x+s,y+s*1.5);}else{ctx.moveTo(x,y);ctx.lineTo(x-s,y-s*1.5);ctx.lineTo(x+s,y-s*1.5);}ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}ctx.lineJoin='round';ctx.lineWidth=1.4;ctx.setLineDash(dash?[3,2]:[]);ctx.strokeStyle=stroke;ctx.stroke();ctx.setLineDash([]);}
+function draw(){
+  ctx.clearRect(0,0,W,H);const sl=slot(),a=Math.max(0,Math.floor(v0)),b=Math.min(N,Math.ceil(v1));
+  let lo=Infinity,hi=-Infinity;for(let i=a;i<b;i++){const q=bars[i];lo=Math.min(lo,q.l);hi=Math.max(hi,q.h);[q.m5,q.m25,q.m75].forEach(m=>{if(m!=null){lo=Math.min(lo,m);hi=Math.max(hi,m);}});}
+  const mroom=26,pr=(hi-lo)||1;const k=(L.ph-mroom*2)/pr;const Y=p=>L.pt+mroom+(hi-p)*k;
+  ctx.font='11px sans-serif';ctx.textBaseline='middle';
+  // 対象期間より後の足（薄く塗る）
+  if(pe>=0&&pe<N-1&&pe+1<v1){const xs=Math.max(PAD.l,X(pe)+sl/2);ctx.fillStyle='rgba(255,255,255,0.045)';ctx.fillRect(xs,L.pt,PAD.l+L.cw-xs,L.qt+L.qh-L.pt);
+    if(xs>PAD.l){ctx.strokeStyle='#8b949e';ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xs,L.pt);ctx.lineTo(xs,L.qt+L.qh);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle='#8b949e';ctx.textAlign='left';ctx.fillText('対象期間はここまで（'+md(M.pend)+'）',xs+5,L.pt+8);}
+  // 目盛
+  ctx.textAlign='right';nice(lo,hi,7).forEach(v=>{const y=Y(v);if(y<L.pt||y>L.pt+L.ph)return;ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(PAD.l,y);ctx.lineTo(PAD.l+L.cw,y);ctx.stroke();ctx.fillStyle=C.text;ctx.fillText(fmt(v),PAD.l-6,y);});
+  ctx.textAlign='center';ctx.textBaseline='top';let lastLab=-1e9;
+  for(let i=a;i<b;i++){const d=bars[i].d,prev=i>0?bars[i-1].d:null;let lab=null,strong=false;
+    if(!prev||prev.slice(0,7)!==d.slice(0,7)){lab=(d.slice(5,7)==='01'||i===a?d.slice(2,4)+'/':'')+Number(d.slice(5,7))+'月';strong=true;}
+    else if(b-a<=70&&new Date(d+'T00:00:00').getDay()===1){lab=md(d);}
+    if(lab&&X(i)-lastLab>34){const x=X(i);ctx.fillStyle=strong?'#c9d1d9':C.text;ctx.fillText(lab,x,H-PAD.b+6);lastLab=x;
+      if(strong&&i>a){ctx.strokeStyle='rgba(255,255,255,0.10)';ctx.beginPath();ctx.moveTo(x-sl/2,L.pt);ctx.lineTo(x-sl/2,L.qt+L.qh);ctx.stroke();}}}
+  if(hov>=a&&hov<b){ctx.fillStyle='rgba(255,255,255,0.08)';ctx.fillRect(X(hov)-sl/2,L.pt,sl,L.qt+L.qh-L.pt);}
+  ctx.save();ctx.beginPath();ctx.rect(PAD.l,0,L.cw,H);ctx.clip();
+  // 出来高
+  let vmax=0;for(let i=a;i<b;i++)vmax=Math.max(vmax,bars[i].v||0);
+  const cwid=Math.max(1,sl*0.7);
+  for(let i=a;i<b;i++){const q=bars[i];if(!q.v)continue;const h=q.v/vmax*(L.vh-4);ctx.globalAlpha=0.5;ctx.fillStyle=q.c>=q.o?C.bullBrd:C.bear;ctx.fillRect(X(i)-cwid/2,L.vt+L.vh-h,cwid,h);ctx.globalAlpha=1;}
+  // ローソク足
+  for(let i=a;i<b;i++){const q=bars[i],x=X(i),up=q.c>=q.o;ctx.strokeStyle=up?C.bullBrd:C.bear;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,Y(q.h));ctx.lineTo(x,Y(q.l));ctx.stroke();
+    const y1=Y(Math.max(q.o,q.c)),y2=Y(Math.min(q.o,q.c)),bh=Math.max(1,y2-y1);
+    if(up){ctx.fillStyle='#000';ctx.fillRect(x-cwid/2,y1,cwid,bh);ctx.strokeRect(x-cwid/2+0.5,y1+0.5,Math.max(1,cwid-1),Math.max(0.5,bh-1));}else{ctx.fillStyle=C.bear;ctx.fillRect(x-cwid/2,y1,cwid,bh);}}
+  // 移動平均
+  [['m75',C.ma75],['m25',C.ma25],['m5',C.ma5]].forEach(([kk,col])=>{ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.beginPath();let on=false;for(let i=Math.max(0,a-1);i<Math.min(N,b+1);i++){const m=bars[i][kk];if(m==null){on=false;continue;}const x=X(i),y=Y(m);if(on)ctx.lineTo(x,y);else{ctx.moveTo(x,y);on=true;}}ctx.stroke();});
+  // 取引した日の印
+  const ms=Math.max(4,Math.min(8,sl*0.75));
+  for(let i=a;i<b;i++){const t=tr[i];if(!t)continue;const q=bars[i],x=X(i);
+    t.sides.forEach(s=>{const none=(s.pnl==null);const col=none?C.carry:(s.pnl>0?C.win:s.pnl<0?C.lose:C.flat);const big=(i===hov)?1.5:1;
+      if(s.s==='N'){ctx.strokeStyle=C.carry;ctx.setLineDash([3,2]);ctx.lineWidth=1.4;ctx.strokeRect(x-ms*big,Y(q.h)-7-ms*big*2,ms*big*2,ms*big*2);ctx.setLineDash([]);}else if(s.s==='S')tri(x,Y(q.h)-5,ms*big,false,none?null:col,col,none);else tri(x,Y(q.l)+5,ms*big,true,none?null:col,col,none);});}
+  ctx.restore();
+  ctx.fillStyle=C.text;ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText('出来高',PAD.l-6,L.vt+8);
+  ctx.strokeStyle=C.axis;ctx.strokeRect(PAD.l+0.5,L.pt+0.5,L.cw-1,L.ph);ctx.strokeRect(PAD.l+0.5,L.vt+0.5,L.cw-1,L.vh);ctx.strokeRect(PAD.l+0.5,L.qt+0.5,L.cw-1,L.qh-1);
+  // 日次損益
+  let pmax=0,pmin=0,any=false;for(let i=a;i<b;i++){const t=tr[i];if(t&&t.pnl!=null){pmax=Math.max(pmax,t.pnl);pmin=Math.min(pmin,t.pnl);any=true;}}
+  const mt=pmax>0?62:8,mb=pmin<0?62:8;const kq=(L.qh-mt-mb)/((pmax-pmin)||1);const YQ=p=>L.qt+mt+(pmax-p)*kq;const z=YQ(0);
+  ctx.fillStyle=C.text;ctx.textAlign='right';ctx.fillText('日次損益',PAD.l-6,L.qt+8);if(any){ctx.fillText('0',PAD.l-6,z);if(pmax>0&&z-YQ(pmax)>12)ctx.fillText(sg(pmax),PAD.l-6,YQ(pmax));if(pmin<0&&YQ(pmin)-z>12)ctx.fillText(sg(pmin),PAD.l-6,YQ(pmin));}
+  ctx.save();ctx.beginPath();ctx.rect(PAD.l,L.qt,L.cw,L.qh);ctx.clip();
+  ctx.strokeStyle='#484f58';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(PAD.l,z);ctx.lineTo(PAD.l+L.cw,z);ctx.stroke();
+  const bw=Math.max(2,sl*0.6),labs=[];
+  for(let i=a;i<b;i++){const t=tr[i];if(!t)continue;const x=X(i);
+    if(t.pnl==null){ctx.strokeStyle=C.carry;ctx.setLineDash([3,2]);ctx.lineWidth=1.4;ctx.strokeRect(x-4,z-4,8,8);ctx.setLineDash([]);continue;}
+    const y=YQ(t.pnl);ctx.fillStyle=t.pnl>0?C.win:t.pnl<0?C.lose:C.flat;if(t.pnl>=0)ctx.fillRect(x-bw/2,y,bw,Math.max(1,z-y));else ctx.fillRect(x-bw/2,z,bw,Math.max(1,y-z));
+    labs.push({i:i,x:x,y:y,p:t.pnl,txt:sg(t.pnl)});}
+  ctx.font='bold 11px sans-serif';labs.sort((p,q)=>Math.abs(q.p)-Math.abs(p.p)||p.i-q.i);const placed=[];
+  labs.forEach(o=>{const tw=ctx.measureText(o.txt).width;let r,vert=false;
+    if(sl>=tw+6){r=o.p>=0?[o.x-tw/2,o.y-16,o.x+tw/2,o.y-3]:[o.x-tw/2,o.y+3,o.x+tw/2,o.y+16];}
+    else{vert=true;r=o.p>=0?[o.x-6,o.y-5-tw,o.x+6,o.y-5]:[o.x-6,o.y+5,o.x+6,o.y+5+tw];}
+    if(placed.some(q=>!(r[2]+1<q[0]||r[0]-1>q[2]||r[3]+1<q[1]||r[1]-1>q[3])))return;placed.push(r);
+    ctx.fillStyle=o.p>0?C.win:o.p<0?C.lose:C.flat;
+    if(!vert){ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.txt,o.x,(r[1]+r[3])/2);}
+    else{ctx.save();ctx.translate(o.x,o.p>=0?r[3]:r[1]);ctx.rotate(-Math.PI/2);ctx.textAlign=o.p>=0?'left':'right';ctx.textBaseline='middle';ctx.fillText(o.txt,0,0);ctx.restore();}});
+  ctx.restore();ctx.font='11px sans-serif';
+}
+function row(k,v){return '<tr><td class="k">'+k+'</td><td>'+v+'</td></tr>';}
+function tipHtml(i){const q=bars[i],p=i>0?bars[i-1]:null,t=tr[i];let h='<div class="dt">'+q.d+'（'+wd(q.d)+'）</div><table>';
+  const ch=p?q.c-p.c:null;h+=row('四本値','始 '+fmt(q.o)+'　高 '+fmt(q.h)+'　安 '+fmt(q.l)+'　終 '+fmt(q.c));
+  h+=row('前日比',ch==null?'—':'<span class="'+cls(ch)+'">'+(ch>0?'+':ch<0?'−':'±')+fmt(Math.abs(ch))+'（'+(ch>=0?'+':'−')+Math.abs(ch/p.c*100).toFixed(2)+'%）</span>');
+  h+=row('出来高',q.v==null?'—':fmt(q.v)+'株');h+=row('移動平均','5日 '+fmt(q.m5)+'　25日 '+fmt(q.m25)+'　75日 '+fmt(q.m75));h+='</table>';
+  if(t){h+='<hr><table>';let pl='<b class="'+cls(t.pnl)+'">'+(t.pnl==null?'—（損益なし）':sg(t.pnl)+'円')+'</b>';
+    if(t.sides.length>1)pl+='　（'+t.sides.map(s=>(s.s==='S'?'SHORT ':'LONG ')+(s.pnl==null?'—':'<span class="'+cls(s.pnl)+'">'+sg(s.pnl)+'</span>')).join(' ／ ')+'）';
+    else if(t.sides.length===1&&t.sides[0].s!=='N')pl+='　'+(t.sides[0].s==='S'?'SHORT':'LONG');
+    h+=row('当日損益',pl);
+    h+=row('新規 / 決済','新規 '+fmt(t.oq)+'株 ／ 決済 '+fmt(t.cq)+'株'+(t.gw?'　現渡あり':'')+(t.gb?'　現引あり':''));
+    const mp=['S','L'].filter(s=>t.mp[s]).map(s=>(s==='S'?'SHORT ':'LONG ')+fmt(t.mp[s].q)+'株（'+fmt(t.mp[s].amt)+'円）');h+=row('最大ポジション',mp.length?mp.join(' ／ '):'—');
+    h+=row('最初のエントリー',t.fe||'—（この日の新規なし）');
+    h+=row('エピソード','建て '+t.ein+'本 ／ 決済完了 '+t.eout+'本'+(t.hold?'　最長保有 '+t.hold:''));
+    if(t.mae){h+=row('最大含み損','<span class="'+cls(t.mae.v)+'">'+(t.mae.v===0?'0':sg(t.mae.v)+'円')+'</span>'+(t.mae.t?'<br><span style="color:#8b949e">'+t.mae.t+'</span>':''));
+      h+=row('最大含み益','<span class="'+cls(t.mfe.v)+'">'+(t.mfe.v===0?'0':sg(t.mfe.v)+'円')+'</span>'+(t.mfe.t?'<br><span style="color:#8b949e">'+t.mfe.t+'</span>':''));}
+    else h+=row('最大含み損・益','—（この日に決済が完了したエピソードなし）');
+    h+='</table>';if(t.fnote)h+='<div class="nt">※ '+t.fnote+'</div>';t.notes.forEach(s=>{h+='<div class="nt">※ '+s+'</div>';});
+    h+=t.fn?'<div class="lk">クリックで 5分足プロット図を開く</div>':'<div style="color:#6e7681;margin-top:4px">5分足プロット図なし</div>';}
+  return h;}
+// リンク先: ローカル（file:）は CreatCharts のフォルダ構成どおりの相対パス、Web（GitHub Pages）は同じ階層のファイル名
+function link(t){return location.protocol==='file:'?t.ll:t.fn;}
+let drag=null,moved=false,lastM=null;
+function place(m){const tw=tip.offsetWidth,th=tip.offsetHeight;let lx=m.x+18;if(lx+tw>W-4)lx=m.x-tw-18;if(lx<4)lx=4;let ty=Math.min(Math.max(4,m.y-th/2),H-th-4);tip.style.left=lx+'px';tip.style.top=ty+'px';}
+function showTip(m){
+  const i=Math.floor((m.x-PAD.l)/slot()+v0);hov=(m.x>=PAD.l&&m.x<=PAD.l+L.cw&&m.y>=0&&m.y<=H&&i>=0&&i<N)?i:-1;draw();
+  cv.style.cursor=(drag&&moved)?'grabbing':(hov>=0&&tr[hov]&&tr[hov].fn)?'pointer':(hov>=0?'crosshair':'default');
+  if(hov<0||(drag&&moved)){tip.style.display='none';return;}
+  tip.innerHTML=tipHtml(hov);tip.style.display='block';place(m);}
+function at(e){const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+cv.addEventListener('mousemove',e=>{const m=at(e);lastM=m;
+  if(drag){const dx=m.x-drag.x;if(Math.abs(dx)>3)moved=true;const sh=Math.round(-dx/drag.sl),n=drag.v1-drag.v0;let a=drag.v0+sh;a=Math.max(0,Math.min(N-n,a));v0=a;v1=a+n;}
+  showTip(m);});
+cv.addEventListener('mouseleave',()=>{hov=-1;drag=null;lastM=null;tip.style.display='none';draw();});
+cv.addEventListener('mousedown',e=>{const m=at(e);drag={x:m.x,v0:v0,v1:v1,sl:slot()};moved=false;});
+window.addEventListener('mouseup',e=>{if(drag&&!moved&&hov>=0&&tr[hov]&&tr[hov].fn){window.open(link(tr[hov]),'_blank');}const was=drag&&moved;drag=null;if(was&&lastM)showTip(lastM);});
+cv.addEventListener('wheel',e=>{e.preventDefault();const m=at(e),n=v1-v0,f=e.deltaY<0?1/1.25:1.25;let nn=Math.round(Math.max(15,Math.min(N,n*f)));if(nn===n)return;const frac=Math.max(0,Math.min(1,(m.x-PAD.l)/L.cw));const c=v0+frac*n;let a=Math.round(c-frac*nn);a=Math.max(0,Math.min(N-nn,a));v0=a;v1=a+nn;if(lastM)showTip(lastM);else draw();},{passive:false});
+cv.addEventListener('dblclick',()=>{v0=0;v1=N;if(lastM)showTip(lastM);else draw();});
+window.addEventListener('resize',()=>{layout();draw();});
+layout();draw();
+</script>
+</body>
+</html>
